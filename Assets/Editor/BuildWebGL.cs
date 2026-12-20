@@ -96,8 +96,8 @@ public static class BuildWebGL
     {
         var indexPath = Path.Combine(outputPath, "index.html");
         var html = File.ReadAllText(indexPath);
-        html = Regex.Replace(html, @"canvas\.style\.width = ""\d+px"";\s*canvas\.style\.height = ""\d+px"";", @"canvas.style.width = ""960px"";
-        canvas.style.height = ""540px"";");
+        html = Regex.Replace(html, @"canvas\.style\.width = ""\d+px"";\s*canvas\.style\.height = ""\d+px"";", @"canvas.style.width = ""100vw"";
+        canvas.style.height = ""56.25vw"";");
         const string deviceModeMarker = "const dedIsMobile";
         if (!html.Contains(deviceModeMarker))
         {
@@ -127,7 +127,7 @@ public static class BuildWebGL
       {integrationStyleMarker}
       html, body {{ width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }}
       #unity-canvas {{ background: #000; }}
-      #unity-container.unity-desktop {{ transform: translate(-50%, -50%) scale(1.35); }}
+      #unity-container.unity-desktop {{ transform: translate(-50%, -50%); }}
       .unity-mobile #unity-canvas {{ width: 100%; height: auto; aspect-ratio: 16 / 9; position: absolute; top: 50%; transform: translateY(-50%); }}
       #unity-footer {{ display: none; }}
     </style>";

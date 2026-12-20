@@ -65,14 +65,16 @@ public sealed class FullscreenVideoSequence : MonoBehaviour, IPointerClickHandle
     [Header("Optional audio to pause")]
     [SerializeField] private AudioSource ambientAudioSource;
 
+    [Header("Optional interaction lock")]
+    [SerializeField] private GameObject interactionBlocker;
+    private float preparationDeadline;
+
     private FullscreenVideoSequenceState state;
-    private PausedAudioResumeState audioResumeState;
     private bool resumeBackgroundAfterSequence;
 
     private void Awake()
     {
         state = new FullscreenVideoSequenceState();
-        audioResumeState = new PausedAudioResumeState();
 
         WebGLVideoUrl.Configure(backgroundVideoPlayer, webGlBackgroundVideoPath);
         WebGLVideoUrl.Configure(sequenceVideoPlayer, webGlSequenceVideoPath);
@@ -98,6 +100,7 @@ public sealed class FullscreenVideoSequence : MonoBehaviour, IPointerClickHandle
             sequenceVideoPlayer.loopPointReached += OnSequenceFinished;
             sequenceVideoPlayer.prepareCompleted += OnSequencePrepared;
             sequenceVideoPlayer.frameReady += OnSequenceFrameReady;
+            sequenceVideoPlayer.errorReceived += OnSequenceError;
         }
     }
 
@@ -108,6 +111,19 @@ public sealed class FullscreenVideoSequence : MonoBehaviour, IPointerClickHandle
             sequenceVideoPlayer.loopPointReached -= OnSequenceFinished;
             sequenceVideoPlayer.prepareCompleted -= OnSequencePrepared;
             sequenceVideoPlayer.frameReady -= OnSequenceFrameReady;
+            sequenceVideoPlayer.errorReceived -= OnSequenceError;
+        }
+
+        FinishSequence();
+    }
+
+    private void Update()
+    {
+        if (state != null && state.IsPlaying && !state.IsVisualReady &&
+            Time.realtimeSinceStartup > preparationDeadline)
+        {
+            Debug.LogWarning("Video sequence preparation timed out.");
+            FinishSequence();
         }
     }
 
@@ -118,9 +134,22 @@ public sealed class FullscreenVideoSequence : MonoBehaviour, IPointerClickHandle
             state = new FullscreenVideoSequenceState();
         }
 
-        if (!state.TryStart())
+        if (interactionBlocker != null && interactionBlocker.activeSelf)
         {
             return;
+        }
+
+        if (state.IsPlaying || !RoomMediaSuspension.TryAcquire(this, ambientAudioSource))
+        {
+            return;
+        }
+
+        state.TryStart();
+
+        preparationDeadline = Time.realtimeSinceStartup + 20f;
+        if (interactionBlocker != null)
+        {
+            interactionBlocker.SetActive(true);
         }
 
         resumeBackgroundAfterSequence = backgroundVideoPlayer != null && backgroundVideoPlayer.isPlaying;
@@ -128,14 +157,6 @@ public sealed class FullscreenVideoSequence : MonoBehaviour, IPointerClickHandle
         if (resumeBackgroundAfterSequence)
         {
             backgroundVideoPlayer.Pause();
-        }
-
-        var shouldPauseAmbientAudio = ambientAudioSource != null && ambientAudioSource.isPlaying;
-        audioResumeState.RememberPlayback(shouldPauseAmbientAudio);
-
-        if (shouldPauseAmbientAudio)
-        {
-            ambientAudioSource.Pause();
         }
 
         if (sequenceVisual != null)
@@ -162,6 +183,15 @@ public sealed class FullscreenVideoSequence : MonoBehaviour, IPointerClickHandle
     private void OnSequenceFinished(VideoPlayer _)
     {
         FinishSequence();
+    }
+
+    private void OnSequenceError(VideoPlayer player, string message)
+    {
+        if (player == sequenceVideoPlayer)
+        {
+            Debug.LogWarning(message);
+            FinishSequence();
+        }
     }
 
     private void OnSequencePrepared(VideoPlayer player)
@@ -197,6 +227,10 @@ public sealed class FullscreenVideoSequence : MonoBehaviour, IPointerClickHandle
         }
 
         state.Finish();
+        if (interactionBlocker != null)
+        {
+            interactionBlocker.SetActive(false);
+        }
 
         if (sequenceVideoPlayer != null)
         {
@@ -208,15 +242,12 @@ public sealed class FullscreenVideoSequence : MonoBehaviour, IPointerClickHandle
             sequenceVisual.SetActive(false);
         }
 
-        if (resumeBackgroundAfterSequence && backgroundVideoPlayer != null)
+        if (resumeBackgroundAfterSequence && backgroundVideoPlayer != null && backgroundVideoPlayer.isActiveAndEnabled)
         {
             backgroundVideoPlayer.Play();
         }
 
-        if (ambientAudioSource != null && audioResumeState.TakeResumeRequest())
-        {
-            ambientAudioSource.UnPause();
-        }
+        RoomMediaSuspension.Release(this);
 
         resumeBackgroundAfterSequence = false;
     }

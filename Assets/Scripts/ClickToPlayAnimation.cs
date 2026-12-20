@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 public enum ClickAnimationMode
@@ -132,6 +133,7 @@ public sealed class ClickToPlayAnimation : MonoBehaviour, IPointerClickHandler
     [SerializeField] private ClickAnimationMode mode;
     [SerializeField] private bool hideVisualAfterClick;
     [SerializeField] private Image visualToHide;
+    [SerializeField] private UnityEvent onInteractionConsumed = new UnityEvent();
 
     private ClickAnimationState state;
     private SequentialPlaylistState playlist;
@@ -178,6 +180,11 @@ public sealed class ClickToPlayAnimation : MonoBehaviour, IPointerClickHandler
 
     private void Update()
     {
+        if (RoomMediaSuspension.IsActive)
+        {
+            return;
+        }
+
         if (mode == ClickAnimationMode.SequentialPlaylist)
         {
             StopSequentialPlaybackWhenAudioEnds();
@@ -203,7 +210,7 @@ public sealed class ClickToPlayAnimation : MonoBehaviour, IPointerClickHandler
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        if (interactionConsumed)
+        if (interactionConsumed || RoomMediaSuspension.IsActive)
         {
             return;
         }
@@ -419,6 +426,8 @@ public sealed class ClickToPlayAnimation : MonoBehaviour, IPointerClickHandler
         {
             hitboxGraphic.raycastTarget = false;
         }
+
+        onInteractionConsumed?.Invoke();
     }
 
     public void PreloadAudioData()

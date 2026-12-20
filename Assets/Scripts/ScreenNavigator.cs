@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Video;
 
 public sealed class ScreenNavigationState
 {
@@ -45,10 +46,19 @@ public sealed class ScreenNavigator : MonoBehaviour
 
     private ScreenNavigationState state;
     private bool resumeRoomAmbientAfterMixer;
+    private CanvasGroup roomGroup;
+    private CanvasGroup roomBackgroundGroup;
+    private VideoPlayer roomBackgroundPlayer;
+
+    public bool IsRoomBackgroundReady => roomBackgroundPlayer == null ||
+        (roomBackgroundPlayer.isPrepared && roomBackgroundPlayer.frame >= 0);
 
     private void Awake()
     {
         state = new ScreenNavigationState(startWithMixerOpen, startWithIntroOpen);
+        roomGroup = GetOrAddCanvasGroup(roomScreen);
+        roomBackgroundGroup = GetOrAddCanvasGroup(roomBackgroundScreen);
+        roomBackgroundPlayer = roomScreen != null ? roomScreen.GetComponent<VideoPlayer>() : null;
         SetCameraBackgroundToBlack();
         PreloadInteractiveAudio();
         mixerTransportController?.PreloadTrackAudioData();
@@ -86,12 +96,14 @@ public sealed class ScreenNavigator : MonoBehaviour
     {
         if (roomScreen != null)
         {
-            roomScreen.SetActive(state.IsRoomVisible);
+            roomScreen.SetActive(state.IsRoomVisible || state.IsIntroVisible);
+            SetRoomGroupVisible(roomGroup, state.IsRoomVisible);
         }
 
         if (roomBackgroundScreen != null)
         {
-            roomBackgroundScreen.SetActive(state.IsRoomVisible);
+            roomBackgroundScreen.SetActive(state.IsRoomVisible || state.IsIntroVisible);
+            SetRoomGroupVisible(roomBackgroundGroup, state.IsRoomVisible);
         }
 
         if (mixerScreen != null)
@@ -103,6 +115,29 @@ public sealed class ScreenNavigator : MonoBehaviour
         {
             introScreen.SetActive(state.IsIntroVisible);
         }
+    }
+
+    private static CanvasGroup GetOrAddCanvasGroup(GameObject screen)
+    {
+        if (screen == null)
+        {
+            return null;
+        }
+
+        var group = screen.GetComponent<CanvasGroup>();
+        return group != null ? group : screen.AddComponent<CanvasGroup>();
+    }
+
+    private static void SetRoomGroupVisible(CanvasGroup group, bool visible)
+    {
+        if (group == null)
+        {
+            return;
+        }
+
+        group.alpha = visible ? 1f : 0f;
+        group.interactable = visible;
+        group.blocksRaycasts = visible;
     }
 
     private void PauseRoomAmbientForMixer()

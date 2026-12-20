@@ -65,6 +65,7 @@ public static class BuildWebGL
         CopyVideo(sourceDirectory, "BG", "FONDO WEB.mp4", destinationDirectory, "background.mp4");
         CopyVideo(sourceDirectory, "BG", "WEBSITE INTRO OFICIAL.mp4", destinationDirectory, "intro.mp4");
         CopyVideo(sourceDirectory, "Dander", "DANDER TALK MP4.mp4", destinationDirectory, "dander-talk.mp4");
+        CopyVideo(sourceDirectory, "Pelado", "PELADO TRIP.mp4", destinationDirectory, "pelado-trip.mp4");
     }
 
     private static void CopyVideo(string sourceDirectory, string folder, string sourceFileName, string destinationDirectory, string destinationFileName)
@@ -81,15 +82,18 @@ public static class BuildWebGL
     private static void CopyEnterVideoForWebsite()
     {
         var sourcePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Enter input.mp4");
-        if (!File.Exists(sourcePath))
-        {
-            throw new FileNotFoundException($"Entry video not found: {sourcePath}", sourcePath);
-        }
-
         var projectRoot = Directory.GetParent(Application.dataPath).FullName;
         var destinationDirectory = Path.GetFullPath(Path.Combine(projectRoot, "..", "DedCartoons", "public", "assets"));
         Directory.CreateDirectory(destinationDirectory);
-        File.Copy(sourcePath, Path.Combine(destinationDirectory, "Enter-input.mp4"), true);
+        var destinationPath = Path.Combine(destinationDirectory, "Enter-input.mp4");
+        if (File.Exists(sourcePath))
+        {
+            File.Copy(sourcePath, destinationPath, true);
+        }
+        else if (!File.Exists(destinationPath))
+        {
+            throw new FileNotFoundException($"Entry video not found: {sourcePath}", sourcePath);
+        }
     }
 
     private static void AddWebGlEntryBridge(string outputPath)

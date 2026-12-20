@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Video;
 
@@ -12,8 +13,14 @@ public static class WebGLVideoUrl
             return;
         }
 
+        var url = $"{Application.streamingAssetsPath}/{relativePath}";
+        if (videoPlayer.source == VideoSource.Url && videoPlayer.url == url)
+        {
+            return;
+        }
+
         videoPlayer.source = VideoSource.Url;
-        videoPlayer.url = $"{Application.streamingAssetsPath}/{relativePath}";
+        videoPlayer.url = url;
 #endif
     }
 }
@@ -71,6 +78,10 @@ public sealed class IntroVideoScreen : MonoBehaviour
     [SerializeField] private string webGlVideoPath = "Videos/intro.mp4";
 
     private IntroVideoState state;
+    private Coroutine roomTransition;
+    private Coroutine pauseRoomAudioRoutine;
+    private readonly Dictionary<AudioSource, bool> roomAudioMuteStates = new Dictionary<AudioSource, bool>();
+    private readonly List<AudioSource> pausedRoomAudio = new List<AudioSource>();
 
     private void Awake()
     {
@@ -93,14 +104,23 @@ public sealed class IntroVideoScreen : MonoBehaviour
             introVideoPlayer.loopPointReached += OnIntroFinished;
         }
 
-        MuteBackgroundAudio();
+        MuteRoomAudio();
+        pauseRoomAudioRoutine = StartCoroutine(PauseMutedAudioNextFrame());
         StartIntro();
     }
 
-    private IEnumerator Start()
+    private IEnumerator PauseMutedAudioNextFrame()
     {
         yield return null;
-        PauseBackgroundAudio();
+        foreach (var source in roomAudioMuteStates.Keys)
+        {
+            if (source != null && source.isPlaying)
+            {
+                source.Pause();
+                pausedRoomAudio.Add(source);
+            }
+        }
+        pauseRoomAudioRoutine = null;
     }
 
     private void OnDisable()
@@ -111,7 +131,8 @@ public sealed class IntroVideoScreen : MonoBehaviour
             introVideoPlayer.loopPointReached -= OnIntroFinished;
         }
 
-        RestoreBackgroundAudio();
+        roomTransition = null;
+        RestoreRoomAudio();
     }
 
     private void StartIntro()
@@ -162,13 +183,30 @@ public sealed class IntroVideoScreen : MonoBehaviour
     {
         if (player == introVideoPlayer)
         {
-            OpenRoom();
+            if (roomTransition == null)
+            {
+                roomTransition = StartCoroutine(WaitForRoomBackground());
+            }
         }
+    }
+
+    private IEnumerator WaitForRoomBackground()
+    {
+        // Keep the intro visible until the background has produced its first frame.
+        var deadline = Time.realtimeSinceStartup + 10f;
+        while (screenNavigator != null && !screenNavigator.IsRoomBackgroundReady &&
+               Time.realtimeSinceStartup < deadline)
+        {
+            yield return null;
+        }
+
+        OpenRoom();
+        roomTransition = null;
     }
 
     private void OpenRoom()
     {
-        RestoreBackgroundAudio();
+        RestoreRoomAudio();
 
         if (screenNavigator != null)
         {
@@ -176,37 +214,73 @@ public sealed class IntroVideoScreen : MonoBehaviour
         }
     }
 
-    private void PauseBackgroundAudio()
+    private void MuteRoomAudio()
     {
-        if (backgroundAudioSource != null && state.BeginBackgroundAudioPause(backgroundAudioSource.isPlaying))
+        foreach (var source in FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            backgroundAudioSource.Pause();
+            if (!IsIntroAudio(source))
+            {
+                MuteRoomAudioSource(source);
+            }
+        }
+        if (backgroundAudioSource != null && !IsIntroAudio(backgroundAudioSource))
+        {
+            MuteRoomAudioSource(backgroundAudioSource);
         }
     }
 
-    private void MuteBackgroundAudio()
+    private bool IsIntroAudio(AudioSource source)
     {
-        if (backgroundAudioSource == null || state == null)
+        if (source.transform == transform || source.transform.IsChildOf(transform))
         {
-            return;
+            return true;
         }
 
-        state.CaptureBackgroundAudioMute(backgroundAudioSource.mute);
-        backgroundAudioSource.mute = true;
+        if (introVideoPlayer != null && introVideoPlayer.audioOutputMode == VideoAudioOutputMode.AudioSource)
+        {
+            for (ushort track = 0; track < introVideoPlayer.controlledAudioTrackCount; track++)
+            {
+                if (introVideoPlayer.GetTargetAudioSource(track) == source)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
-    private void RestoreBackgroundAudio()
+    private void MuteRoomAudioSource(AudioSource source)
     {
-        if (backgroundAudioSource == null || state == null)
+        if (!roomAudioMuteStates.ContainsKey(source))
         {
-            return;
+            roomAudioMuteStates.Add(source, source.mute);
+            source.mute = true;
+        }
+    }
+
+    private void RestoreRoomAudio()
+    {
+        if (pauseRoomAudioRoutine != null)
+        {
+            StopCoroutine(pauseRoomAudioRoutine);
+            pauseRoomAudioRoutine = null;
         }
 
-        backgroundAudioSource.mute = state.GetBackgroundAudioMuteToRestore();
-
-        if (state.TryResumeBackgroundAudio())
+        foreach (var entry in roomAudioMuteStates)
         {
-            backgroundAudioSource.UnPause();
+            if (entry.Key != null)
+            {
+                entry.Key.mute = entry.Value;
+            }
         }
+        foreach (var source in pausedRoomAudio)
+        {
+            if (source != null && source.isActiveAndEnabled)
+            {
+                source.UnPause();
+            }
+        }
+        roomAudioMuteStates.Clear();
+        pausedRoomAudio.Clear();
     }
 }

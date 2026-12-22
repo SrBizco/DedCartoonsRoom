@@ -65,6 +65,7 @@ public static class SetupRoomVideos
 
         Undo.RecordObject(bats.gameObject, "Rename bat hitbox");
         bats.name = "BatVideoHitbox";
+        GetOrAdd<InteractiveCursor>(bats.gameObject);
         ConfigureWebTrigger(bats.gameObject, WebVideoKind.MiVampira, background, ambient, blocker);
 
         Undo.SetTransformParent(blocker.transform, canvas, "Place input blocker");
